@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>方格筆記模考計時器 | Exam Timer</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', system-ui, sans-serif;
+      background-color: #fcfbf7;
+      background-image:
+        linear-gradient(to right, rgba(100, 116, 139, 0.11) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(100, 116, 139, 0.11) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    @keyframes pulse-warn {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.55; }
+    }
+    .animate-pulse-warn {
+      animation: pulse-warn 1.2s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Top Bar -->
+  <header id="top-bar" class="w-full border-b border-slate-300/70 bg-[#fcfbf7]/90 backdrop-blur-sm sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand & Live Clock -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-slate-800 text-white flex items-center justify-center shrink-0">
+          <i data-lucide="alarm-clock" class="w-4 h-4"></i>
+        </div>
+        <h1 class="text-base font-bold tracking-tight text-slate-800 truncate">模考計時器</h1>
+        <div class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-300/80 text-xs font-semibold text-slate-700 tabular-nums">
+          <i data-lucide="clock" class="w-3.5 h-3.5 text-slate-500"></i>
+          <span>現在時間</span>
+          <span id="header-now-clock" class="text-slate-900 font-bold">--:--:--</span>
+        </div>
+      </div>
+
+      <!-- Mode Switcher -->
+      <div class="flex items-center bg-slate-200/80 p-1 rounded-xl shrink-0">
+        <button id="mode-btn-schedule" data-mode="schedule" class="mode-btn px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 bg-white text-slate-900 shadow-sm">
+          <i data-lucide="calendar-clock" class="w-3.5 h-3.5"></i>
+          <span>按照排程</span>
+        </button>
+        <button id="mode-btn-timer" data-mode="timer" class="mode-btn px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+          <i data-lucide="timer" class="w-3.5 h-3.5"></i>
+          <span>只有計時</span>
+        </button>
+        <button id="mode-btn-clock" data-mode="clock" class="mode-btn px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900">
+          <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+          <span>現在時間</span>
+        </button>
+      </div>
+
+      <!-- Bell & Fullscreen Controls -->
+      <div class="flex items-center gap-2 shrink-0">
+        <select id="bell-style-select" title="選擇鈴聲樣式" class="rounded-lg border border-slate-300 bg-white/95 px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-500">
+          <option value="westminster">學校鐘聲（長）</option>
+          <option value="electric">考場電鈴（長）</option>
+          <option value="chime">清脆雙音鐘（長）</option>
+          <option value="soft">柔和長音鐘</option>
+        </select>
+        <button id="btn-test-bell" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white/95 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition flex items-center gap-1">
+          <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i>
+          <span class="hidden md:inline">試聽</span>
+        </button>
+        <button id="btn-sound-toggle" title="開啟/關閉鈴聲" class="p-1.5 rounded-lg border border-slate-300 bg-white/95 hover:bg-slate-100 text-slate-700 transition">
+          <i data-lucide="volume-2" class="w-4 h-4"></i>
+        </button>
+        <button id="btn-fullscreen" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition flex items-center gap-1.5">
+          <i data-lucide="maximize" class="w-3.5 h-3.5"></i>
+          <span>全螢幕</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 flex flex-col justify-center">
+    <div id="layout-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Left: Main Clock Card -->
+      <section id="timer-card" class="lg:col-span-7 bg-white/92 backdrop-blur-sm border-2 border-slate-300/80 rounded-2xl p-6 sm:p-8 shadow-sm relative">
+        <!-- Exit Fullscreen Button -->
+        <button id="btn-exit-fullscreen" class="hidden absolute top-4 right-4 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition flex items-center gap-1.5">
+          <i data-lucide="minimize" class="w-3.5 h-3.5"></i>
+          <span>退出全螢幕</span>
+        </button>
+
+        <!-- Live Clock + Schedule Distance Banner -->
+        <div id="card-top-banner" class="flex flex-wrap items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-200/80 text-xs sm:text-sm">
+          <div class="flex items-center gap-2 text-slate-600 font-medium tabular-nums">
+            <i data-lucide="clock" class="w-4 h-4 text-slate-500"></i>
+            <span>現在時間：</span>
+            <span id="card-now-clock" class="font-bold text-slate-900 text-sm sm:text-base">--:--:--</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <div id="estimated-end-pill" class="px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs tabular-nums">
+              預計結束：--:--:--
+            </div>
+            <div id="schedule-distance-pill" class="px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 font-semibold text-xs tabular-nums">
+              距離排程：計算中...
+            </div>
+          </div>
+        </div>
+
+        <!-- Exam Title & Status -->
+        <div class="flex flex-col items-center text-center">
+          <div id="card-badges-row" class="flex items-center gap-2 mb-2.5">
+            <span id="type-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-800 text-white">考試</span>
+            <span id="status-badge" class="px-3 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">準備開始</span>
+          </div>
+          <h2 id="active-exam-name" class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">第一節：國文科</h2>
+          <p id="active-exam-meta" class="text-xs sm:text-sm text-slate-500 mt-1">表定時間 90 分鐘</p>
+
+          <!-- Big Timer Display -->
+          <div class="my-7 sm:my-9 w-full">
+            <div id="time-display" class="text-6xl sm:text-7xl md:text-8xl font-extrabold tracking-tight tabular-nums text-slate-900 select-none">
+              01:30:00
+            </div>
+            <div id="progress-bar-wrap" class="w-full max-w-md mx-auto h-2.5 bg-slate-100 rounded-full overflow-hidden mt-5 border border-slate-200">
+              <div id="progress-bar" class="h-full bg-slate-800 transition-all duration-300" style="width: 100%"></div>
+            </div>
+          </div>
+
+          <!-- Controls (Timer-Only Mode vs Schedule Mode) -->
+          <div id="timer-controls-row" class="flex flex-wrap items-center justify-center gap-3 w-full">
+            <button id="btn-start-pause" class="px-7 py-3.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-base shadow-sm transition flex items-center gap-2 min-w-[148px] justify-center">
+              <i data-lucide="play" class="w-5 h-5"></i>
+              <span>開始考試</span>
+            </button>
+            <button id="btn-reset" class="px-4 py-3.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold text-sm transition flex items-center gap-1.5">
+              <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+              <span>重設</span>
+            </button>
+            <button id="btn-next-exam" class="px-4 py-3.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold text-sm transition flex items-center gap-1.5">
+              <i data-lucide="skip-forward" class="w-4 h-4"></i>
+              <span>下一場</span>
+            </button>
+          </div>
+
+          <!-- Quick Time Adjust (shown in Timer-Only mode) -->
+          <div id="quick-adjust-row" class="flex items-center justify-center gap-2 mt-4 text-xs text-slate-500">
+            <span>微調時間：</span>
+            <button data-delta="-60" class="btn-adjust px-2.5 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 font-medium transition">-1 分</button>
+            <button data-delta="60" class="btn-adjust px-2.5 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 font-medium transition">+1 分</button>
+            <button data-delta="300" class="btn-adjust px-2.5 py-1 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 font-medium transition">+5 分</button>
+          </div>
+
+          <!-- Schedule Mode Hint -->
+          <div id="schedule-mode-hint" class="hidden mt-4 text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 max-w-md">
+            按照排程模式會依據「現在時間」自動對照排程時段，到點自動開始並於開始與結束時響鈴。
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Settings & Schedule Panel -->
+      <section id="right-panel" class="lg:col-span-5 bg-white/92 backdrop-blur-sm border-2 border-slate-300/80 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5">
+
+        <!-- Timer-Only Quick Setup (visible in Timer-Only mode) -->
+        <div id="timer-only-setup" class="hidden space-y-4">
+          <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4 text-slate-600"></i>
+            單次計時設定
+          </h3>
+          <form id="timer-only-form" class="bg-slate-50/90 border border-slate-200 rounded-xl p-4 space-y-3">
+            <div>
+              <label for="to-name" class="block text-xs font-semibold text-slate-600 mb-1">考試 / 活動名稱</label>
+              <input id="to-name" type="text" value="模擬考計時" required class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-500" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="to-mins" class="block text-xs font-semibold text-slate-600 mb-1">計時長度（分鐘）</label>
+                <input id="to-mins" type="number" min="1" max="300" value="60" required class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-slate-500" />
+              </div>
+              <div>
+                <label for="to-type" class="block text-xs font-semibold text-slate-600 mb-1">類型</label>
+                <select id="to-type" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-slate-500">
+                  <option value="exam">考試</option>
+                  <option value="break">休息</option>
+                </select>
+              </div>
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold transition">
+              套用至計時器
+            </button>
+          </form>
+        </div>
+
+        <!-- Schedule Setup (visible in Schedule mode, or as quick-pick list) -->
+        <div id="schedule-setup-wrapper" class="space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
+              <i data-lucide="calendar-clock" class="w-4 h-4 text-slate-600"></i>
+              考試與休息排程
+            </h3>
+            <span id="schedule-count" class="text-xs text-slate-500 font-medium">共 0 項</span>
+          </div>
+
+          <!-- Add Exam or Break Form -->
+          <form id="add-exam-form" class="bg-slate-50/90 border border-slate-200 rounded-xl p-3.5 space-y-3">
+            <div class="flex items-center gap-2">
+              <button type="button" id="add-type-exam" class="flex-1 py-1.5 rounded-lg text-xs font-bold border border-slate-800 bg-slate-800 text-white transition">考試</button>
+              <button type="button" id="add-type-break" class="flex-1 py-1.5 rounded-lg text-xs font-bold border border-slate-300 bg-white text-slate-600 hover:bg-slate-100 transition">休息</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <div class="sm:col-span-5">
+                <label for="input-exam-name" class="block text-[11px] font-semibold text-slate-500 mb-1">名稱</label>
+                <input id="input-exam-name" type="text" required placeholder="例如：英文科" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-500" />
+              </div>
+              <div class="sm:col-span-4">
+                <label for="input-exam-start" class="block text-[11px] font-semibold text-slate-500 mb-1">開始時間</label>
+                <input id="input-exam-start" type="time" required value="08:30" class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-slate-500" />
+              </div>
+              <div class="sm:col-span-3">
+                <label for="input-exam-mins" class="block text-[11px] font-semibold text-slate-500 mb-1">分鐘</label>
+                <input id="input-exam-mins" type="number" min="1" max="300" required value="60" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-slate-500" />
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <button type="button" id="btn-quick-break" class="px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold transition flex items-center gap-1">
+                <i data-lucide="coffee" class="w-3.5 h-3.5"></i>
+                <span>+10 分鐘休息</span>
+              </button>
+              <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition flex items-center gap-1">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                <span>加入排程</span>
+              </button>
+            </div>
+          </form>
+
+          <!-- Schedule List -->
+          <div id="schedule-list" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
+        </div>
+
+        <!-- Bell Options -->
+        <div class="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+          <label class="flex items-center gap-2 cursor-pointer select-none">
+            <input id="chk-warn-bell" type="checkbox" checked class="rounded border-slate-300 text-slate-800 focus:ring-slate-500" />
+            <span>結束前 5 分鐘響提示鈴</span>
+          </label>
+          <span class="text-slate-400">開始與結束皆自動響長鈴</span>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <script>
+    const STORAGE_KEY = 'grid_exam_schedule_v2';
+    const BELL_STORAGE_KEY = 'grid_exam_bell_v2';
+
+    const DEFAULT_SCHEDULE = [
+      { id: 'ex1', type: 'exam', name: '第一節：國文科', startTime: '08:20', minutes: 90 },
+      { id: 'brk1', type: 'break', name: '中場休息', startTime: '09:50', minutes: 20 },
+      { id: 'ex2', type: 'exam', name: '第二節：英文科', startTime: '10:10', minutes: 100 },
+      { id: 'brk2', type: 'break', name: '午休時間', startTime: '11:50', minutes: 70 },
+      { id: 'ex3', type: 'exam', name: '第三節：數學科', startTime: '13:00', minutes: 100 }
+    ];
+
+    function safeLoad(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function safeSave(key, val) {
+      try {
+        localStorage.setItem(key, JSON.stringify(val));
+      } catch (e) {}
+    }
+
+    let state = {
+      mode: 'schedule', // 'schedule' | 'timer'
+      schedule: safeLoad(STORAGE_KEY, DEFAULT_SCHEDULE),
+      activeIdx: 0,
+      // Timer-only state
+      timerOnlyItem: { name: '模擬考計時', minutes: 60, type: 'exam' },
+      remainingSec: 3600,
+      totalSec: 3600,
+      isRunning: false,
+      isPaused: false,
+      timerInterval: null,
+      // Schedule tracking state
+      lastSchedulePhaseKey: null,
+      warned5MinKey: null,
+      // Bell & UI
+      soundEnabled: true,
+      bellStyle: safeLoad(BELL_STORAGE_KEY, 'westminster'),
+      warnBellEnabled: true,
+      isFullscreen: false,
+      addFormType: 'exam'
+    };
+
+    if (!Array.isArray(state.schedule) || state.schedule.length === 0) {
+      state.schedule = JSON.parse(JSON.stringify(DEFAULT_SCHEDULE));
+    }
+
+    // ==================== TIME MATH HELPERS ====================
+    function parseHMToSec(hm) {
+      const [h, m] = (hm || '00:00').split(':').map(Number);
+      return ((h || 0) * 3600) + ((m || 0) * 60);
+    }
+
+    function secToHM(sec) {
+      const s = ((sec % 86400) + 86400) % 86400;
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+
+    function getNowSecondsOfDay() {
+      const d = new Date();
+      return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds();
+    }
+
+    function formatClockHMS(dateObj) {
+      return `${String(dateObj.getHours()).padStart(2, '0')}:${String(dateObj.getMinutes()).padStart(2, '0')}:${String(dateObj.getSeconds()).padStart(2, '0')}`;
+    }
+
+    function formatDuration(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const r = s % 60;
+      if (h > 0) {
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+      }
+      return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+    }
+
+    function suggestNextStartTime() {
+      if (state.schedule.length === 0) return '08:30';
+      const sorted = [...state.schedule].sort((a, b) => parseHMToSec(a.startTime) - parseHMToSec(b.startTime));
+      const last = sorted[sorted.length - 1];
+      return secToHM(parseHMToSec(last.startTime) + last.minutes * 60);
+    }
+
+    // ==================== LONGER MULTI-STYLE AUDIO BELL ====================
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playBell(kind = 'start') {
+      if (!state.soundEnabled) return;
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+
+      const now = ctx.currentTime;
+      const style = state.bellStyle;
+
+      const tone = (freq, start, dur, type = 'sine', vol = 0.25) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.exponentialRampToValueAtTime(vol, start + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + dur);
+      };
+
+      if (kind === 'warn') {
+        // 5-min warning: 3 clear tones (~2.2s)
+        tone(659.25, now, 0.55, 'triangle', 0.2);
+        tone(659.25, now + 0.65, 0.55, 'triangle', 0.2);
+        tone(659.25, now + 1.3, 0.9, 'triangle', 0.2);
+        return;
+      }
+
+      if (style === 'westminster') {
+        // Long Westminster school chime (~3.8s)
+        const seq = kind === 'start'
+          ? [659.25, 523.25, 587.33, 392.0, 523.25]
+          : [783.99, 659.25, 587.33, 523.25, 392.0];
+        seq.forEach((f, i) => {
+          const dur = i === seq.length - 1 ? 1.5 : 0.75;
+          tone(f, now + i * 0.58, dur, 'triangle', 0.28);
+          tone(f * 2, now + i * 0.58, dur * 0.7, 'sine', 0.08);
+        });
+      } else if (style === 'electric') {
+        // Classic mechanical school electric bell (~3.2s continuous ring)
+        const pulses = kind === 'end' ? 36 : 30;
+        for (let i = 0; i < pulses; i++) {
+          const t = now + i * 0.095;
+          tone(1380, t, 0.075, 'sawtooth', 0.14);
+          tone(1820, t, 0.075, 'square', 0.07);
+        }
+      } else if (style === 'chime') {
+        // Crisp long dual-note chime (~3.2s)
+        const pairs = kind === 'start'
+          ? [[587.33, 880], [659.25, 987.77], [783.99, 1174.66]]
+          : [[880, 1174.66], [783.99, 1046.5], [587.33, 880]];
+        pairs.forEach((p, i) => {
+          const dur = i === pairs.length - 1 ? 1.6 : 0.9;
+          tone(p[0], now + i * 0.75, dur, 'sine', 0.24);
+          tone(p[1], now + i * 0.75, dur * 0.85, 'sine', 0.12);
+        });
+      } else {
+        // Soft warm long bell (~3.0s)
+        const notes = kind === 'start' ? [440, 554.37, 659.25] : [659.25, 554.37, 440];
+        notes.forEach((f, i) => {
+          tone(f, now + i * 0.65, 1.45, 'sine', 0.22);
+        });
+      }
+    }
+
+    // ==================== HELPERS ====================
+    function showToast(msg) {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'pointer-events-auto px-4 py-2 rounded-lg bg-slate-800 text-white text-xs sm:text-sm font-medium shadow-lg transition-all duration-300';
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 2800);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // ==================== SCHEDULE MODE REAL-TIME SYNC ====================
+    function evaluateScheduleState() {
+      const sorted = [...state.schedule].sort((a, b) => parseHMToSec(a.startTime) - parseHMToSec(b.startTime));
+      const nowSec = getNowSecondsOfDay();
+
+      // Find currently active item
+      for (let i = 0; i < sorted.length; i++) {
+        const item = sorted[i];
+        const startSec = parseHMToSec(item.startTime);
+        const endSec = startSec + item.minutes * 60;
+        if (nowSec >= startSec && nowSec < endSec) {
+          return {
+            status: 'active',
+            item,
+            remainingSec: endSec - nowSec,
+            totalSec: item.minutes * 60,
+            distanceText: `本場進行中 ・ 距離結束 ${formatDuration(endSec - nowSec)}`
+          };
+        }
+      }
+
+      // Find next upcoming item today
+      for (let i = 0; i < sorted.length; i++) {
+        const item = sorted[i];
+        const startSec = parseHMToSec(item.startTime);
+        if (nowSec < startSec) {
+          const waitSec = startSec - nowSec;
+          return {
+            status: 'upcoming',
+            item,
+            remainingSec: waitSec,
+            totalSec: waitSec,
+            distanceText: `距離 ${item.startTime} 開始還有 ${formatDuration(waitSec)}`
+          };
+        }
+      }
+
+      // All today's items finished; show distance to tomorrow's first item
+      const first = sorted[0];
+      const firstStart = parseHMToSec(first.startTime);
+      const waitTomorrow = (86400 - nowSec) + firstStart;
+      return {
+        status: 'finished',
+        item: first,
+        remainingSec: 0,
+        totalSec: first.minutes * 60,
+        distanceText: `今日排程已結束 ・ 距明日 ${first.startTime} 還有 ${formatDuration(waitTomorrow)}`
+      };
+    }
+
+    function tickRealTimeLoop() {
+      const now = new Date();
+      const hms = formatClockHMS(now);
+      document.getElementById('header-now-clock').textContent = hms;
+      document.getElementById('card-now-clock').textContent = hms;
+
+      const evalRes = evaluateScheduleState();
+      const distPill = document.getElementById('schedule-distance-pill');
+      distPill.textContent = evalRes.distanceText;
+
+      if (state.mode === 'clock') {
+        renderClockOnlyMode(now);
+        return;
+      }
+
+      if (state.mode === 'timer') {
+        updateTimerOnlyEstimatedEnd();
+      }
+
+      if (state.mode === 'schedule') {
+        const phaseKey = `${evalRes.status}_${evalRes.item.id}`;
+        if (state.lastSchedulePhaseKey && state.lastSchedulePhaseKey !== phaseKey) {
+          if (evalRes.status === 'active') {
+            playBell('start');
+            showToast(`時間到！「${evalRes.item.name}」開始`);
+          } else if (evalRes.status === 'upcoming' || evalRes.status === 'finished') {
+            playBell('end');
+            showToast(`本場次結束！`);
+          }
+        }
+        state.lastSchedulePhaseKey = phaseKey;
+
+        // 5-min warning in active schedule
+        if (
+          evalRes.status === 'active' &&
+          state.warnBellEnabled &&
+          evalRes.remainingSec === 300 &&
+          evalRes.totalSec > 360
+        ) {
+          const wKey = `${evalRes.item.id}_5m`;
+          if (state.warned5MinKey !== wKey) {
+            state.warned5MinKey = wKey;
+            playBell('warn');
+            showToast(`提醒：「${evalRes.item.name}」剩餘 5 分鐘`);
+          }
+        }
+
+        renderScheduleModeClock(evalRes);
+      }
+    }
+
+    function renderScheduleModeClock(evalRes) {
+      const item = evalRes.item;
+      const isBreak = item.type === 'break';
+
+      const typeBadge = document.getElementById('type-badge');
+      typeBadge.textContent = isBreak ? '休息' : '考試';
+      typeBadge.className = isBreak
+        ? 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500 text-white'
+        : 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-800 text-white';
+
+      const statusBadge = document.getElementById('status-badge');
+      if (evalRes.status === 'active') {
+        statusBadge.textContent = isBreak ? '休息進行中' : '考試進行中';
+        statusBadge.className = 'px-3 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700 border border-emerald-200';
+      } else if (evalRes.status === 'upcoming') {
+        statusBadge.textContent = '等待下一場開始';
+        statusBadge.className = 'px-3 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-700 border border-indigo-200';
+      } else {
+        statusBadge.textContent = '今日排程已結束';
+        statusBadge.className = 'px-3 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200';
+      }
+
+      document.getElementById('active-exam-name').textContent =
+        evalRes.status === 'upcoming' ? `下一場：${item.name}` : item.name;
+      const endHM = secToHM(parseHMToSec(item.startTime) + item.minutes * 60);
+      document.getElementById('active-exam-meta').textContent =
+        `排程時段 ${item.startTime} - ${endHM}（${item.minutes} 分鐘）`;
+      document.getElementById('estimated-end-pill').textContent =
+        evalRes.status === 'finished' ? '今日排程已結束' : `預計結束：${endHM}`;
+
+      const display = document.getElementById('time-display');
+      const bar = document.getElementById('progress-bar');
+      display.textContent = formatDuration(evalRes.remainingSec);
+
+      const pct = evalRes.totalSec > 0 ? (evalRes.remainingSec / evalRes.totalSec) * 100 : 0;
+      bar.style.width = `${pct}%`;
+
+      display.classList.remove('text-slate-900', 'text-amber-600', 'text-rose-600', 'animate-pulse-warn');
+      bar.classList.remove('bg-slate-800', 'bg-amber-500', 'bg-rose-600');
+
+      if (evalRes.status === 'active' && evalRes.remainingSec <= 60 && evalRes.totalSec > 90) {
+        display.classList.add('text-rose-600', 'animate-pulse-warn');
+        bar.classList.add('bg-rose-600');
+      } else if (evalRes.status === 'active' && evalRes.remainingSec <= 300 && evalRes.totalSec > 360) {
+        display.classList.add('text-amber-600');
+        bar.classList.add('bg-amber-500');
+      } else {
+        display.classList.add('text-slate-900');
+        bar.classList.add('bg-slate-800');
+      }
+    }
+
+    // ==================== TIMER-ONLY MODE LOGIC ====================
+    function loadTimerOnlyItem(item) {
+      clearInterval(state.timerInterval);
+      state.timerInterval = null;
+      state.timerOnlyItem = {
+        name: item.name,
+        minutes: item.minutes,
+        type: item.type || 'exam'
+      };
+      state.totalSec = Math.max(1, item.minutes * 60);
+      state.remainingSec = state.totalSec;
+      state.isRunning = false;
+      state.isPaused = false;
+      document.getElementById('to-name').value = item.name;
+      document.getElementById('to-mins').value = item.minutes;
+      document.getElementById('to-type').value = item.type || 'exam';
+      renderTimerOnlyUI();
+    }
+
+    function startTimerOnly() {
+      if (state.isRunning) return;
+      getAudioCtx();
+      if (!state.isPaused && state.remainingSec === state.totalSec) {
+        playBell('start');
+      }
+      state.isRunning = true;
+      state.isPaused = false;
+      clearInterval(state.timerInterval);
+
+      state.timerInterval = setInterval(() => {
+        if (state.remainingSec > 0) {
+          state.remainingSec -= 1;
+          if (state.warnBellEnabled && state.remainingSec === 300 && state.totalSec > 360) {
+            playBell('warn');
+            showToast('提醒：剩餘 5 分鐘！');
+          }
+          renderTimerOnlyClock();
+        } else {
+          clearInterval(state.timerInterval);
+          state.timerInterval = null;
+          state.isRunning = false;
+          state.isPaused = false;
+          playBell('end');
+          showToast(`「${state.timerOnlyItem.name}」時間到！`);
+          renderTimerOnlyUI();
+        }
+      }, 1000);
+      renderTimerOnlyUI();
+    }
+
+    function pauseTimerOnly() {
+      if (!state.isRunning) return;
+      clearInterval(state.timerInterval);
+      state.timerInterval = null;
+      state.isRunning = false;
+      state.isPaused = true;
+      renderTimerOnlyUI();
+    }
+
+    function updateTimerOnlyEstimatedEnd() {
+      const pill = document.getElementById('estimated-end-pill');
+      if (!pill) return;
+      if (state.remainingSec <= 0) {
+        pill.textContent = '預計結束：已結束';
+        return;
+      }
+      const endDate = new Date(Date.now() + state.remainingSec * 1000);
+      pill.textContent = `預計結束：${formatClockHMS(endDate)}`;
+    }
+
+    function renderTimerOnlyClock() {
+      updateTimerOnlyEstimatedEnd();
+      const display = document.getElementById('time-display');
+      const bar = document.getElementById('progress-bar');
+      display.textContent = formatDuration(state.remainingSec);
+
+      const pct = state.totalSec > 0 ? (state.remainingSec / state.totalSec) * 100 : 0;
+      bar.style.width = `${pct}%`;
+
+      display.classList.remove('text-slate-900', 'text-amber-600', 'text-rose-600', 'animate-pulse-warn');
+      bar.classList.remove('bg-slate-800', 'bg-amber-500', 'bg-rose-600');
+
+      if (state.remainingSec <= 60 && state.remainingSec > 0 && state.totalSec > 90) {
+        display.classList.add('text-rose-600', 'animate-pulse-warn');
+        bar.classList.add('bg-rose-600');
+      } else if (state.remainingSec <= 300 && state.remainingSec > 0 && state.totalSec > 360) {
+        display.classList.add('text-amber-600');
+        bar.classList.add('bg-amber-500');
+      } else {
+        display.classList.add('text-slate-900');
+        bar.classList.add('bg-slate-800');
+      }
+    }
+
+    function renderTimerOnlyUI() {
+      const isBreak = state.timerOnlyItem.type === 'break';
+      const typeBadge = document.getElementById('type-badge');
+      typeBadge.textContent = isBreak ? '休息' : '考試';
+      typeBadge.className = isBreak
+        ? 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500 text-white'
+        : 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-800 text-white';
+
+      const statusBadge = document.getElementById('status-badge');
+      if (state.isRunning) {
+        statusBadge.textContent = isBreak ? '休息計時中' : '考試進行中';
+        statusBadge.className = 'px-3 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700 border border-emerald-200';
+      } else if (state.isPaused) {
+        statusBadge.textContent = '已暫停';
+        statusBadge.className = 'px-3 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-700 border border-amber-200';
+      } else if (state.remainingSec === 0) {
+        statusBadge.textContent = '時間結束';
+        statusBadge.className = 'px-3 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-700 border border-rose-200';
+      } else {
+        statusBadge.textContent = '準備開始';
+        statusBadge.className = 'px-3 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200';
+      }
+
+      document.getElementById('active-exam-name').textContent = state.timerOnlyItem.name;
+      document.getElementById('active-exam-meta').textContent = `設定時間 ${state.timerOnlyItem.minutes} 分鐘（純計時模式）`;
+
+      const startBtn = document.getElementById('btn-start-pause');
+      if (state.isRunning) {
+        startBtn.innerHTML = `<i data-lucide="pause" class="w-5 h-5"></i><span>暫停計時</span>`;
+        startBtn.className = 'px-7 py-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-base shadow-sm transition flex items-center gap-2 min-w-[148px] justify-center';
+      } else {
+        startBtn.innerHTML = `<i data-lucide="play" class="w-5 h-5"></i><span>${state.isPaused ? '繼續計時' : '開始計時'}</span>`;
+        startBtn.className = 'px-7 py-3.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-base shadow-sm transition flex items-center gap-2 min-w-[148px] justify-center';
+      }
+
+      renderTimerOnlyClock();
+      lucide.createIcons();
+    }
+
+    // ==================== SCHEDULE LIST RENDER ====================
+    function renderScheduleList() {
+      const sorted = [...state.schedule].sort((a, b) => parseHMToSec(a.startTime) - parseHMToSec(b.startTime));
+      state.schedule = sorted;
+      document.getElementById('schedule-count').textContent = `共 ${sorted.length} 項`;
+
+      const nowSec = getNowSecondsOfDay();
+      const listEl = document.getElementById('schedule-list');
+
+      listEl.innerHTML = sorted.map((item, idx) => {
+        const isBreak = item.type === 'break';
+        const startSec = parseHMToSec(item.startTime);
+        const endSec = startSec + item.minutes * 60;
+        const endHM = secToHM(endSec);
+        const isActiveNow = state.mode === 'schedule' && nowSec >= startSec && nowSec < endSec;
+
+        return `
+          <div data-idx="${idx}" class="schedule-row p-3 rounded-xl border transition flex items-center justify-between gap-2 cursor-pointer ${isActiveNow ? 'border-slate-800 bg-slate-100 shadow-sm' : (isBreak ? 'border-amber-200 bg-amber-50/50 hover:bg-amber-50' : 'border-slate-200 bg-white hover:bg-slate-50')}">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${isBreak ? 'bg-amber-500 text-white' : 'bg-slate-800 text-white'}">${isBreak ? '休息' : '考試'}</span>
+                <span class="text-sm font-bold text-slate-800 truncate">${escapeHtml(item.name)}</span>
+              </div>
+              <div class="text-xs text-slate-500 mt-1 tabular-nums">
+                ${item.startTime} - ${endHM}（${item.minutes} 分鐘）
+              </div>
+            </div>
+            <button data-del="${idx}" title="刪除" class="btn-del p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition shrink-0">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      listEl.querySelectorAll('.schedule-row').forEach(row => {
+        row.addEventListener('click', (e) => {
+          if (e.target.closest('.btn-del')) return;
+          const idx = Number(row.dataset.idx);
+          const item = state.schedule[idx];
+          if (state.mode === 'timer') {
+            loadTimerOnlyItem(item);
+            showToast(`已載入「${item.name}」至計時器`);
+          } else {
+            showToast(`「${item.name}」排程時間為 ${item.startTime}`);
+          }
+        });
+      });
+
+      listEl.querySelectorAll('.btn-del').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (state.schedule.length <= 1) {
+            showToast('排程至少需保留一項');
+            return;
+          }
+          const idx = Number(btn.dataset.del);
+          state.schedule.splice(idx, 1);
+          safeSave(STORAGE_KEY, state.schedule);
+          renderScheduleList();
+          tickRealTimeLoop();
+        });
+      });
+
+      document.getElementById('input-exam-start').value = suggestNextStartTime();
+      lucide.createIcons();
+    }
+
+    function renderClockOnlyMode(nowDate) {
+      const d = nowDate || new Date();
+      const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+      const dateStr = `${d.getFullYear()} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日 ${weekdays[d.getDay()]}`;
+      document.getElementById('active-exam-name').textContent = '現在時間';
+      document.getElementById('active-exam-meta').textContent = dateStr;
+      const display = document.getElementById('time-display');
+      display.textContent = formatClockHMS(d);
+      display.classList.remove('text-amber-600', 'text-rose-600', 'animate-pulse-warn');
+      display.classList.add('text-slate-900');
+    }
+
+    // ==================== MODE SWITCHING ====================
+    function switchMode(mode) {
+      state.mode = mode;
+      const isSchedule = mode === 'schedule';
+      const isTimer = mode === 'timer';
+      const isClock = mode === 'clock';
+
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        const active = btn.dataset.mode === mode;
+        btn.className = active
+          ? 'mode-btn px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 bg-white text-slate-900 shadow-sm'
+          : 'mode-btn px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 text-slate-600 hover:text-slate-900';
+      });
+
+      document.getElementById('card-top-banner').classList.toggle('hidden', isClock);
+      document.getElementById('card-badges-row').classList.toggle('hidden', isClock);
+      document.getElementById('progress-bar-wrap').classList.toggle('hidden', isClock);
+
+      document.getElementById('timer-controls-row').classList.toggle('hidden', !isTimer);
+      document.getElementById('quick-adjust-row').classList.toggle('hidden', !isTimer);
+      document.getElementById('schedule-mode-hint').classList.toggle('hidden', !isSchedule);
+      document.getElementById('timer-only-setup').classList.toggle('hidden', !isTimer);
+      document.getElementById('schedule-setup-wrapper').classList.toggle('hidden', !isSchedule);
+      document.getElementById('schedule-distance-pill').classList.toggle('hidden', !isSchedule);
+      document.getElementById('btn-next-exam').classList.toggle('hidden', !isSchedule);
+
+      const showRight = !isClock && !state.isFullscreen;
+      document.getElementById('right-panel').classList.toggle('hidden', !showRight);
+      const timerCard = document.getElementById('timer-card');
+      timerCard.classList.toggle('lg:col-span-7', showRight);
+      timerCard.classList.toggle('lg:col-span-12', !showRight);
+
+      if (isClock) {
+        clearInterval(state.timerInterval);
+        state.timerInterval = null;
+        state.isRunning = false;
+        state.isPaused = false;
+        renderClockOnlyMode(new Date());
+      } else if (isSchedule) {
+        clearInterval(state.timerInterval);
+        state.timerInterval = null;
+        state.isRunning = false;
+        state.isPaused = false;
+        state.lastSchedulePhaseKey = null;
+        tickRealTimeLoop();
+      } else {
+        renderTimerOnlyUI();
+      }
+      renderScheduleList();
+    }
+
+    // ==================== FULLSCREEN ====================
+    function applyFullscreenUI(enabled) {
+      state.isFullscreen = enabled;
+      document.getElementById('top-bar').classList.toggle('hidden', enabled);
+      document.getElementById('btn-exit-fullscreen').classList.toggle('hidden', !enabled);
+      const showRight = !enabled && state.mode !== 'clock';
+      document.getElementById('right-panel').classList.toggle('hidden', !showRight);
+      const timerCard = document.getElementById('timer-card');
+      timerCard.classList.toggle('lg:col-span-7', showRight);
+      timerCard.classList.toggle('lg:col-span-12', !showRight);
+    }
+
+    document.getElementById('btn-fullscreen').addEventListener('click', () => {
+      applyFullscreenUI(true);
+      if (document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    });
+
+    document.getElementById('btn-exit-fullscreen').addEventListener('click', () => {
+      applyFullscreenUI(false);
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    });
+
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement && state.isFullscreen) {
+        applyFullscreenUI(false);
+      }
+    });
+
+    // ==================== EVENT LISTENERS ====================
+    document.getElementById('mode-btn-schedule').addEventListener('click', () => switchMode('schedule'));
+    document.getElementById('mode-btn-timer').addEventListener('click', () => switchMode('timer'));
+    document.getElementById('mode-btn-clock').addEventListener('click', () => switchMode('clock'));
+
+    document.getElementById('bell-style-select').addEventListener('change', (e) => {
+      state.bellStyle = e.target.value;
+      safeSave(BELL_STORAGE_KEY, state.bellStyle);
+    });
+
+    document.getElementById('btn-test-bell').addEventListener('click', () => {
+      if (!state.soundEnabled) {
+        showToast('目前已靜音，請先開啟鈴聲');
+        return;
+      }
+      getAudioCtx();
+      playBell('start');
+      showToast('正在試聽所選鈴聲');
+    });
+
+    document.getElementById('btn-sound-toggle').addEventListener('click', () => {
+      state.soundEnabled = !state.soundEnabled;
+      const btn = document.getElementById('btn-sound-toggle');
+      btn.innerHTML = `<i data-lucide="${state.soundEnabled ? 'volume-2' : 'volume-x'}" class="w-4 h-4"></i>`;
+      lucide.createIcons();
+      showToast(state.soundEnabled ? '已開啟鈴聲' : '已靜音');
+    });
+
+    document.getElementById('chk-warn-bell').addEventListener('change', (e) => {
+      state.warnBellEnabled = e.target.checked;
+    });
+
+    // Timer-only controls
+    document.getElementById('btn-start-pause').addEventListener('click', () => {
+      if (state.isRunning) pauseTimerOnly();
+      else startTimerOnly();
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      loadTimerOnlyItem(state.timerOnlyItem);
+    });
+
+    document.getElementById('btn-next-exam').addEventListener('click', () => {
+      state.activeIdx = (state.activeIdx + 1) % state.schedule.length;
+      loadTimerOnlyItem(state.schedule[state.activeIdx]);
+      showToast(`已切換至「${state.schedule[state.activeIdx].name}」`);
+    });
+
+    document.querySelectorAll('.btn-adjust').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const delta = Number(btn.dataset.delta);
+        state.remainingSec = Math.max(0, state.remainingSec + delta);
+        if (state.remainingSec > state.totalSec) state.totalSec = state.remainingSec;
+        renderTimerOnlyClock();
+      });
+    });
+
+    document.getElementById('timer-only-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('to-name').value.trim() || '模擬考計時';
+      const mins = Math.max(1, Number(document.getElementById('to-mins').value) || 60);
+      const type = document.getElementById('to-type').value;
+      loadTimerOnlyItem({ name, minutes: mins, type });
+      showToast(`已套用「${name}」（${mins} 分鐘）`);
+    });
+
+    // Add form type toggle
+    function setAddFormType(t) {
+      state.addFormType = t;
+      const examBtn = document.getElementById('add-type-exam');
+      const breakBtn = document.getElementById('add-type-break');
+      const nameInput = document.getElementById('input-exam-name');
+      const minsInput = document.getElementById('input-exam-mins');
+
+      if (t === 'exam') {
+        examBtn.className = 'flex-1 py-1.5 rounded-lg text-xs font-bold border border-slate-800 bg-slate-800 text-white transition';
+        breakBtn.className = 'flex-1 py-1.5 rounded-lg text-xs font-bold border border-slate-300 bg-white text-slate-600 hover:bg-slate-100 transition';
+        nameInput.placeholder = '例如：英文科';
+        if (nameInput.value === '中場休息') nameInput.value = '';
+        minsInput.value = '60';
+      } else {
+        breakBtn.className = 'flex-1 py-1.5 rounded-lg text-xs font-bold border border-amber-500 bg-amber-500 text-white transition';
+        examBtn.className = 'flex-1 py-1.5 rounded-lg text-xs font-bold border border-slate-300 bg-white text-slate-600 hover:bg-slate-100 transition';
+        nameInput.placeholder = '例如：中場休息';
+        if (!nameInput.value) nameInput.value = '中場休息';
+        minsInput.value = '15';
+      }
+    }
+
+    document.getElementById('add-type-exam').addEventListener('click', () => setAddFormType('exam'));
+    document.getElementById('add-type-break').addEventListener('click', () => setAddFormType('break'));
+
+    document.getElementById('btn-quick-break').addEventListener('click', () => {
+      const startTime = suggestNextStartTime();
+      state.schedule.push({
+        id: 'brk_' + Date.now(),
+        type: 'break',
+        name: '中場休息',
+        startTime,
+        minutes: 10
+      });
+      safeSave(STORAGE_KEY, state.schedule);
+      renderScheduleList();
+      tickRealTimeLoop();
+      showToast(`已加入 10 分鐘休息（${startTime}）`);
+    });
+
+    document.getElementById('add-exam-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('input-exam-name').value.trim();
+      const startTime = document.getElementById('input-exam-start').value || '08:30';
+      const mins = Math.max(1, Number(document.getElementById('input-exam-mins').value) || 60);
+      if (!name) return;
+
+      state.schedule.push({
+        id: (state.addFormType === 'break' ? 'brk_' : 'ex_') + Date.now(),
+        type: state.addFormType,
+        name,
+        startTime,
+        minutes: mins
+      });
+      safeSave(STORAGE_KEY, state.schedule);
+      document.getElementById('input-exam-name').value = '';
+      renderScheduleList();
+      tickRealTimeLoop();
+      showToast(`已加入「${name}」（${startTime}）`);
+    });
+
+    // ==================== INIT ====================
+    window.addEventListener('load', () => {
+      document.getElementById('bell-style-select').value = state.bellStyle;
+      switchMode('schedule');
+      setInterval(tickRealTimeLoop, 1000);
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
